@@ -28,10 +28,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,11 +75,13 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.CompositionPlayer
 import androidx.media3.ui.compose.PlayerSurface
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlin.concurrent.thread
 import kotlin.math.max
 
 /** Which bottom panel is open. */
-private enum class Panel { NONE, SPEED, VOLUME, FILTERS, FORMAT, EXPORT }
+private enum class Panel { NONE, SPEED, VOLUME, FILTERS, FORMAT, EXPORT, ABOUT }
 
 class MainActivity : ComponentActivity() {
 
@@ -132,7 +136,22 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         player = createPlayer()
-        if (savedInstanceState == null) handleShare(intent)
+        if (Editor.project.videos.isEmpty() && Editor.project.audios.isEmpty()) {
+            // a fresh start of the app: bring back the unfinished project, then add a shared video (if any)
+            val shared = if (savedInstanceState == null) intent else null
+            thread {
+                val saved = ProjectStore.load(this)?.let { ProjectStore.withoutMissingFiles(this, it) }
+                main.post {
+                    if (saved != null && Editor.project.videos.isEmpty() && Editor.project.audios.isEmpty()) {
+                        Editor.restore(saved.first)
+                        if (saved.second > 0) Editor.message = "Некоторые файлы проекта больше недоступны и убраны"
+                    }
+                    handleShare(shared)
+                }
+            }
+        } else if (savedInstanceState == null) {
+            handleShare(intent)
+        }
         setContent {
             AppTheme {
                 Surface(Modifier.fillMaxSize(), color = EditorBg) {
@@ -162,6 +181,8 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         player?.pause()
+        val p = Editor.project
+        thread { ProjectStore.save(this, p) }
     }
 
     override fun onDestroy() {
@@ -281,6 +302,11 @@ class MainActivity : ComponentActivity() {
                 if (player === p && !p.isPlaying) p.seekTo(p.currentPosition)
             }
         }
+        // Save the project a moment after each edit, so nothing is lost if the app is closed
+        LaunchedEffect(project) {
+            delay(800)
+            withContext(Dispatchers.IO) { ProjectStore.save(context, project) }
+        }
         // Move the playhead while playing
         LaunchedEffect(isPlaying) {
             while (isPlaying) {
@@ -302,7 +328,10 @@ class MainActivity : ComponentActivity() {
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            TopBar(onExport = { if (project.videos.isNotEmpty()) panel = Panel.EXPORT })
+            TopBar(
+                onExport = { if (project.videos.isNotEmpty()) panel = Panel.EXPORT },
+                onAbout = { panel = Panel.ABOUT }
+            )
 
             // ---- Preview ----
             Box(
@@ -404,12 +433,13 @@ class MainActivity : ComponentActivity() {
             Panel.FILTERS -> FilterSheet { panel = Panel.NONE }
             Panel.FORMAT -> FormatSheet { panel = Panel.NONE }
             Panel.EXPORT -> ExportSheet(context) { panel = Panel.NONE }
+            Panel.ABOUT -> AboutSheet { panel = Panel.NONE }
             Panel.NONE -> Unit
         }
     }
 
     @Composable
-    private fun TopBar(onExport: () -> Unit) {
+    private fun TopBar(onExport: () -> Unit, onAbout: () -> Unit) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -423,6 +453,9 @@ class MainActivity : ComponentActivity() {
                 color = Color.White,
                 modifier = Modifier.weight(1f)
             )
+            IconButton(onClick = onAbout) {
+                Icon(painterResource(R.drawable.ic_info), contentDescription = "О программе", tint = Color.White)
+            }
             IconButton(onClick = { Editor.undo() }, enabled = Editor.canUndo) {
                 Icon(painterResource(R.drawable.ic_undo), contentDescription = "Отменить", tint = if (Editor.canUndo) Color.White else Color(0x44FFFFFF))
             }
@@ -512,6 +545,11 @@ class MainActivity : ComponentActivity() {
                         Tool(R.drawable.ic_filter, "Фильтры", enabled = hasVideo) { onPanel(Panel.FILTERS) }
                         Tool(R.drawable.ic_aspect, "Формат", enabled = hasVideo) { onPanel(Panel.FORMAT) }
                         Tool(R.drawable.ic_export, "Экспорт", enabled = hasVideo) { onPanel(Panel.EXPORT) }
+                        Tool(R.drawable.ic_new, "Новый", enabled = hasVideo || Editor.project.audios.isNotEmpty()) {
+                            Editor.newProject()
+                            seekTo(0)
+                            Editor.message = "Новый проект. Старый можно вернуть кнопкой «Отменить»"
+                        }
                     }
                     is Selection.Video -> {
                         val clip = Editor.video(sel.id)
@@ -783,6 +821,123 @@ class MainActivity : ComponentActivity() {
             contentAlignment = Alignment.Center
         ) {
             Text(text, color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        }
+    }
+
+    // ------------------------------------------------------------------ about
+
+    private val githubUrl = "https://github.com/aliahunovsherzod1110762001-cpu/Lo-Pro-Video"
+    private val privacyUrl = "https://github.com/aliahunovsherzod1110762001-cpu/Lo-Pro-Video/blob/main/PRIVACY.md"
+    private val telegramUrl = "https://t.me/loproprogram"
+
+    @Composable
+    private fun AboutSheet(onDismiss: () -> Unit) {
+        val version = remember {
+            try {
+                packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+            } catch (_: Exception) {
+                ""
+            }
+        }
+        var showLicense by remember { mutableStateOf(false) }
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = PanelBg
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(BrandGradient),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_launcher_foreground),
+                            contentDescription = null,
+                            tint = Color.Unspecified,
+                            modifier = Modifier.requiredSize(96.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text("Lo Pro Video", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Версия $version", style = MaterialTheme.typography.bodyMedium, color = TextDim)
+                    }
+                }
+                Text(
+                    "Видеоредактор: монтаж на таймлайне, музыка, фильтры и экспорт в MP4. Всё обрабатывается на телефоне, без интернета и рекламы.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White
+                )
+                InfoRow("Разработчик", "Lo Pro")
+                InfoRow("Соавтор", "Claude (Anthropic)")
+                InfoRow("Лицензия приложения", "Apache 2.0")
+                LinkRow("Исходный код на GitHub") { openLink(githubUrl) }
+                LinkRow("Политика конфиденциальности") { openLink(privacyUrl) }
+                LinkRow("Telegram-канал") { openLink(telegramUrl) }
+
+                Spacer(Modifier.height(6.dp))
+                Text("Открытые библиотеки", style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.SemiBold)
+                listOf(
+                    "AndroidX Media3 (Transformer, Effect, UI Compose)" to "Google · Apache 2.0",
+                    "Jetpack Compose и Material 3" to "Google · Apache 2.0",
+                    "AndroidX Core, Activity, Lifecycle" to "Google · Apache 2.0",
+                    "Kotlin и kotlinx.coroutines" to "JetBrains · Apache 2.0"
+                ).forEach { (name, license) -> InfoRow(name, license) }
+                TextButton(onClick = { showLicense = !showLicense }) {
+                    Text(if (showLicense) "Скрыть текст лицензии" else "Текст лицензии Apache 2.0")
+                }
+                if (showLicense) {
+                    val text = remember {
+                        try {
+                            resources.openRawResource(R.raw.apache_license).bufferedReader().use { it.readText() }
+                        } catch (_: Exception) {
+                            "Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0"
+                        }
+                    }
+                    Text(text, style = MaterialTheme.typography.bodySmall, color = TextDim)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun InfoRow(title: String, value: String) {
+        Column {
+            Text(title, style = MaterialTheme.typography.labelMedium, color = TextDim)
+            Text(value, style = MaterialTheme.typography.bodyLarge, color = Color.White)
+        }
+    }
+
+    @Composable
+    private fun LinkRow(title: String, onClick: () -> Unit) {
+        Text(
+            title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = BrandPink,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onClick)
+                .padding(vertical = 6.dp)
+        )
+    }
+
+    private fun openLink(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {
+            Editor.message = "Нет браузера, чтобы открыть ссылку"
         }
     }
 

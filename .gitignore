@@ -8,3 +8,8 @@ local.properties
 .externalNativeBuild
 .cxx
 build-log.txt
+
+# Signing keys - never commit
+keystore.properties
+*.jks
+*.keystore

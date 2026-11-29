@@ -430,4 +430,21 @@ object Editor {
         selection = null
         refreshFlags()
     }
+
+    /** Starts an empty project; the old one can still be brought back with Undo. */
+    fun newProject() {
+        selection = null
+        edit { Project() }
+    }
+
+    /** Opens a saved project (after the app was restarted). */
+    fun restore(saved: Project) {
+        undoStack.clear()
+        redoStack.clear()
+        selection = null
+        project = saved
+        val maxId = (saved.videos.map { it.id } + saved.audios.map { it.id }).maxOrNull() ?: 0L
+        nextId = maxId + 1
+        refreshFlags()
+    }
 }

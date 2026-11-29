@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -60,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -79,32 +81,57 @@ private enum class Panel { NONE, SPEED, VOLUME, FILTERS, FORMAT, EXPORT }
 
 class MainActivity : ComponentActivity() {
 
-    private var player: CompositionPlayer? = null
+    /** Live preview player. Re-created after an error, and released while exporting. */
+    private var player by mutableStateOf<CompositionPlayer?>(null)
+    private var playerGeneration by mutableIntStateOf(0)
+    private var playWhenPrepared = false
     private var isPlaying by mutableStateOf(false)
+    /** The user pressed play (the player may still be loading); drives the play/pause button. */
+    private var wantPlay by mutableStateOf(false)
     private var positionMs by mutableLongStateOf(0L)
     private val main = Handler(Looper.getMainLooper())
+
+    private val playerListener = object : Player.Listener {
+        override fun onIsPlayingChanged(playing: Boolean) {
+            isPlaying = playing
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            wantPlay = playWhenReady
+        }
+
+        override fun onPlaybackStateChanged(state: Int) {
+            if (state == Player.STATE_ENDED) {
+                isPlaying = false
+                wantPlay = false
+                positionMs = Editor.project.durationMs
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            Editor.message = "Ошибка предпросмотра: " + (error.message ?: error.errorCodeName)
+            // after an error the player can't play any more: throw it away, a new one is made on the next action
+            main.post { releasePlayer() }
+        }
+    }
+
+    private fun createPlayer(): CompositionPlayer =
+        CompositionPlayer.Builder(this).build().also { it.addListener(playerListener) }
+
+    private fun releasePlayer() {
+        player?.let {
+            it.removeListener(playerListener)
+            it.release()
+        }
+        player = null
+        isPlaying = false
+        wantPlay = false
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        player = CompositionPlayer.Builder(this).build().apply {
-            addListener(object : Player.Listener {
-                override fun onIsPlayingChanged(playing: Boolean) {
-                    this@MainActivity.isPlaying = playing
-                }
-
-                override fun onPlaybackStateChanged(state: Int) {
-                    if (state == Player.STATE_ENDED) {
-                        this@MainActivity.isPlaying = false
-                        positionMs = Editor.project.durationMs
-                    }
-                }
-
-                override fun onPlayerError(error: PlaybackException) {
-                    Editor.message = "Ошибка предпросмотра: " + (error.message ?: error.errorCodeName)
-                }
-            })
-        }
+        player = createPlayer()
         if (savedInstanceState == null) handleShare(intent)
         setContent {
             AppTheme {
@@ -139,8 +166,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        player?.release()
-        player = null
+        releasePlayer()
     }
 
     private fun addVideos(uris: List<Uri>) {
@@ -171,17 +197,25 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun seekTo(ms: Long) {
-        val p = player ?: return
-        if (p.isPlaying) p.pause()
         val clamped = ms.coerceIn(0, max(0, Editor.project.durationMs - 1))
         positionMs = clamped
-        p.seekTo(clamped)
+        player?.let { p ->
+            if (p.playWhenReady) p.pause()
+            p.seekTo(clamped)
+        }
     }
 
     private fun togglePlay() {
-        val p = player ?: return
         if (Editor.project.videos.isEmpty()) return
-        if (p.isPlaying) {
+        val p = player
+        if (p == null) {
+            // the preview player was reset: make a new one and start playing when it's ready
+            playWhenPrepared = true
+            wantPlay = true
+            playerGeneration++
+            return
+        }
+        if (p.playWhenReady && p.playbackState != Player.STATE_ENDED) {
             p.pause()
         } else {
             if (positionMs >= Editor.project.durationMs - 50) seekTo(0)
@@ -205,21 +239,47 @@ class MainActivity : ComponentActivity() {
         val pickVideo = { videoPicker.launch(arrayOf("video/*")) }
         val pickAudio = { audioPicker.launch(arrayOf("audio/*", "video/*")) }
 
-        // Rebuild the live preview shortly after every edit
-        LaunchedEffect(project) {
+        val exporting = Exporter.state == Exporter.State.RUNNING
+        // Keep the screen on while saving, so the phone doesn't fall asleep in the middle
+        val view = LocalView.current
+        DisposableEffect(exporting) {
+            view.keepScreenOn = exporting
+            onDispose { view.keepScreenOn = false }
+        }
+        // Rebuild the live preview shortly after every edit.
+        // While exporting, the preview is stopped so the export gets all the phone's video decoders.
+        val shownRatio = remember { FloatArray(1) }
+        LaunchedEffect(project, exporting, playerGeneration) {
+            if (exporting) {
+                releasePlayer()
+                return@LaunchedEffect
+            }
             delay(180)
-            val p = player ?: return@LaunchedEffect
             val composition = buildComposition(project, 480)
             if (composition == null) {
-                p.stop()
+                player?.stop()
                 positionMs = 0
                 return@LaunchedEffect
             }
-            val wasPlaying = p.isPlaying
+            val p = player ?: createPlayer().also { player = it }
+            val wasPlaying = (wantPlay && p.playbackState != Player.STATE_ENDED) || playWhenPrepared
+            playWhenPrepared = false
             val pos = positionMs.coerceIn(0, max(0, project.durationMs - 1))
-            p.setComposition(composition, pos)
-            p.prepare()
-            if (wasPlaying) p.play()
+            try {
+                p.setComposition(composition, pos)
+                p.prepare()
+                if (wasPlaying) p.play() else if (p.playWhenReady) p.pause()
+            } catch (e: Exception) {
+                Editor.message = "Не удалось показать превью: ${e.message}"
+                releasePlayer()
+                return@LaunchedEffect
+            }
+            if (project.canvasRatio != shownRatio[0]) {
+                // the preview box changed shape: once it has its new size, draw the frame again
+                shownRatio[0] = project.canvasRatio
+                delay(400)
+                if (player === p && !p.isPlaying) p.seekTo(p.currentPosition)
+            }
         }
         // Move the playhead while playing
         LaunchedEffect(isPlaying) {
@@ -302,8 +362,8 @@ class MainActivity : ComponentActivity() {
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        painterResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
-                        contentDescription = if (isPlaying) "Пауза" else "Играть",
+                        painterResource(if (wantPlay) R.drawable.ic_pause else R.drawable.ic_play),
+                        contentDescription = if (wantPlay) "Пауза" else "Играть",
                         tint = Color.White
                     )
                 }
@@ -614,7 +674,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun AdjustSlider(label: String, value: Float, onChange: (Float, Boolean) -> Unit) {
-        var v by remember(label) { mutableFloatStateOf(value) }
+        var v by remember(label, value) { mutableFloatStateOf(value) }
         Column {
             Row {
                 Text(label, color = Color.White, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))

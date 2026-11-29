@@ -56,12 +56,15 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.ceil
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
-/** Small frame previews for the timeline, loaded in the background and cached. */
+/** Small frame previews for the timeline, loaded in the background and cached (limited, to save memory). */
 object Thumbs {
+    private const val MAX_FRAMES = 240
     private val cache = mutableStateMapOf<String, ImageBitmap>()
+    private val order = ArrayDeque<String>()
     private val queued = HashSet<String>()
     private val main = Handler(Looper.getMainLooper())
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -75,14 +78,27 @@ object Thumbs {
             val app = context.applicationContext
             worker.execute {
                 // the very first frame is often black, so take one a bit later
-                val bmp = thumbnail(app, uri, step + 500)
-                if (bmp != null) main.post { cache[key] = bmp.asImageBitmap() }
+                val bmp = thumbnail(app, uri, step + 500, height = 90) ?: thumbnail(app, uri, step, height = 90)
+                main.post {
+                    if (bmp == null) {
+                        queued.remove(key)
+                        return@post
+                    }
+                    cache[key] = bmp.asImageBitmap()
+                    order.addLast(key)
+                    while (order.size > MAX_FRAMES) {
+                        val old = order.removeFirst()
+                        cache.remove(old)
+                        queued.remove(old)
+                    }
+                }
             }
         }
         return null
     }
 }
 
+private const val MAX_CONTENT_PX = 200_000f
 private val RULER_HEIGHT = 22.dp
 private val VIDEO_TRACK_HEIGHT = 62.dp
 private val AUDIO_TRACK_HEIGHT = 44.dp
@@ -103,7 +119,10 @@ fun Timeline(
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
-    val pxPerMs = with(density) { dpPerSecond.dp.toPx() } / 1000f
+    // Compose can't lay out views wider than ~262 000 px, so long projects get a smaller zoom
+    val maxPxPerMs = MAX_CONTENT_PX / project.durationMs.coerceAtLeast(1L)
+    val pxPerMs = min(with(density) { dpPerSecond.dp.toPx() } / 1000f, maxPxPerMs)
+    val effectiveDpPerSecond = with(density) { (pxPerMs * 1000f).toDp().value }
     val scroll = rememberScrollState()
     val currentPosition by rememberUpdatedState(positionMs)
     val seek by rememberUpdatedState(onSeek)
@@ -140,7 +159,7 @@ fun Timeline(
                 .horizontalScroll(scroll)
         ) {
             Column(Modifier.width(contentWidthDp)) {
-                Ruler(totalMs, pxPerMs, leadPx, dpPerSecond)
+                Ruler(totalMs, pxPerMs, leadPx, effectiveDpPerSecond)
                 Spacer(Modifier.height(4.dp))
                 VideoTrack(project, pxPerMs, leadPx)
                 Spacer(Modifier.height(8.dp))
@@ -174,8 +193,12 @@ private fun Ruler(totalMs: Long, pxPerMs: Float, leadPx: Float, dpPerSecond: Flo
         dpPerSecond >= 60 -> 1
         dpPerSecond >= 30 -> 2
         dpPerSecond >= 12 -> 5
-        else -> 10
+        dpPerSecond >= 6 -> 10
+        dpPerSecond >= 2 -> 30
+        else -> 60
     }
+    // small ticks only when they are far enough apart to be seen
+    val tickSec = if (dpPerSecond >= 6) 1 else stepSec
     Canvas(
         Modifier
             .fillMaxWidth()
@@ -183,7 +206,7 @@ private fun Ruler(totalMs: Long, pxPerMs: Float, leadPx: Float, dpPerSecond: Flo
     ) {
         val totalSec = ceil(totalMs / 1000.0).toInt() + 1
         val style = TextStyle(color = TextDim, fontSize = 10.sp)
-        for (s in 0..totalSec) {
+        for (s in 0..totalSec step tickSec) {
             val x = leadPx + s * 1000 * pxPerMs
             val major = s % stepSec == 0
             drawLine(
@@ -333,7 +356,7 @@ private fun AudioTrack(project: Project, pxPerMs: Float, leadPx: Float, onAddMus
             .fillMaxWidth()
             .height(AUDIO_TRACK_HEIGHT)
     ) {
-        if (project.audios.isEmpty()) {
+        if (project.audios.isEmpty() && project.videos.isNotEmpty()) {
             Row(
                 Modifier
                     .offset { IntOffset(leadPx.roundToInt(), 0) }

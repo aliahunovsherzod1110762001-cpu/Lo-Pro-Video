@@ -85,7 +85,15 @@ object Exporter {
             })
             .build()
         transformer = t
-        t.start(composition, out.absolutePath)
+        outFile = out
+        try {
+            t.start(composition, out.absolutePath)
+        } catch (e: Exception) {
+            transformer = null
+            resultText = "Ошибка экспорта: ${e.message}"
+            state = State.FAILED
+            return
+        }
         pollProgress()
     }
 
@@ -99,9 +107,12 @@ object Exporter {
         handler.postDelayed({ pollProgress() }, 300)
     }
 
+    private var outFile: File? = null
+
     fun cancel() {
         transformer?.cancel()
         transformer = null
+        outFile?.delete()
         state = State.IDLE
         progress = 0f
     }

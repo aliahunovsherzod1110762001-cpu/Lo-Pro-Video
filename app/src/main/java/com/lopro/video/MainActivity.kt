@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
     private var player by mutableStateOf<CompositionPlayer?>(null)
     private var playerGeneration by mutableIntStateOf(0)
     private var playWhenPrepared = false
+    private var retriedProject: Project? = null
     private var isPlaying by mutableStateOf(false)
     /** The user pressed play (the player may still be loading); drives the play/pause button. */
     private var wantPlay by mutableStateOf(false)
@@ -113,9 +114,21 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            Editor.message = "Ошибка предпросмотра: " + (error.message ?: error.errorCodeName)
-            // after an error the player can't play any more: throw it away, a new one is made on the next action
-            main.post { releasePlayer() }
+            // after an error the player can't play any more: throw it away.
+            // The first time for this project a new player is made right away (decoders are often
+            // just busy for a moment); if that fails too, the user sees the error and can press play.
+            val project = Editor.project
+            if (retriedProject !== project) {
+                retriedProject = project
+                main.postDelayed({
+                    playWhenPrepared = wantPlay
+                    releasePlayer()
+                    playerGeneration++
+                }, 700)
+            } else {
+                Editor.message = "Ошибка предпросмотра: " + (error.message ?: error.errorCodeName)
+                main.post { releasePlayer() }
+            }
         }
     }
 

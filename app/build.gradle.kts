@@ -15,8 +15,12 @@ android {
         applicationId = "com.lopro.video"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
+        // phones (64- and 32-bit ARM) and the PC emulator; old 32-bit x86 is left out to keep the app smaller
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
     }
 
     // Release signing: put your upload key details in keystore.properties (next to settings.gradle.kts).
@@ -62,5 +66,7 @@ dependencies {
     implementation(libs.media3.effect)
     implementation(libs.media3.common)
     implementation(libs.media3.ui.compose)
+    // FFmpeg: the converter's engine for formats Android can't make itself (MP3, AVI, MKV, WMV, FLAC, OGG, GIF...)
+    implementation(libs.ffmpeg.kit)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

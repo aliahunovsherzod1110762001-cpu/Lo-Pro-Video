@@ -515,6 +515,27 @@ class MainActivity : ComponentActivity() {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 32.dp)
             )
+            Spacer(Modifier.height(28.dp))
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .border(1.dp, Color(0xFF3A3650), RoundedCornerShape(50))
+                    .clickable { openConverter() }
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(painterResource(R.drawable.ic_convert), contentDescription = null, tint = BrandPink, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Конвертер форматов", color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "MP4, MP3, AVI, MKV, GIF, WAV, JPG и другие · обрезка, склейка, сжатие",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextDim,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 32.dp)
+            )
         }
     }
 
@@ -558,6 +579,7 @@ class MainActivity : ComponentActivity() {
                         Tool(R.drawable.ic_filter, "Фильтры", enabled = hasVideo) { onPanel(Panel.FILTERS) }
                         Tool(R.drawable.ic_aspect, "Формат", enabled = hasVideo) { onPanel(Panel.FORMAT) }
                         Tool(R.drawable.ic_export, "Экспорт", enabled = hasVideo) { onPanel(Panel.EXPORT) }
+                        Tool(R.drawable.ic_convert, "Конвертер") { openConverter() }
                         Tool(R.drawable.ic_new, "Новый", enabled = hasVideo || Editor.project.audios.isNotEmpty()) {
                             Editor.newProject()
                             seekTo(0)
@@ -853,6 +875,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         var showLicense by remember { mutableStateOf(false) }
+        var showLgpl by remember { mutableStateOf(false) }
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -888,7 +911,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 Text(
-                    "Видеоредактор: монтаж на таймлайне, музыка, фильтры и экспорт в MP4. Всё обрабатывается на телефоне, без интернета и рекламы.",
+                    "Видеоредактор и конвертер: монтаж на таймлайне, музыка, фильтры, экспорт в MP4, а также перевод видео, аудио и фото в другие форматы, обрезка, склейка и сжатие. Всё обрабатывается на телефоне, без интернета и рекламы.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White
                 )
@@ -905,8 +928,11 @@ class MainActivity : ComponentActivity() {
                     "AndroidX Media3 (Transformer, Effect, UI Compose)" to "Google · Apache 2.0",
                     "Jetpack Compose и Material 3" to "Google · Apache 2.0",
                     "AndroidX Core, Activity, Lifecycle" to "Google · Apache 2.0",
-                    "Kotlin и kotlinx.coroutines" to "JetBrains · Apache 2.0"
+                    "Kotlin и kotlinx.coroutines" to "JetBrains · Apache 2.0",
+                    "FFmpeg (через FFmpegKit) — конвертер форматов" to "FFmpeg и FFmpegKit · GNU LGPL 3.0"
                 ).forEach { (name, license) -> InfoRow(name, license) }
+                LinkRow("Исходный код FFmpeg") { openLink("https://ffmpeg.org/download.html") }
+                LinkRow("Исходный код FFmpegKit (сборка для Android)") { openLink("https://github.com/JamaisMagic/ffmpeg-kit-16KB") }
                 TextButton(onClick = { showLicense = !showLicense }) {
                     Text(if (showLicense) "Скрыть текст лицензии" else "Текст лицензии Apache 2.0")
                 }
@@ -916,6 +942,19 @@ class MainActivity : ComponentActivity() {
                             resources.openRawResource(R.raw.apache_license).bufferedReader().use { it.readText() }
                         } catch (_: Exception) {
                             "Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0"
+                        }
+                    }
+                    Text(text, style = MaterialTheme.typography.bodySmall, color = TextDim)
+                }
+                TextButton(onClick = { showLgpl = !showLgpl }) {
+                    Text(if (showLgpl) "Скрыть текст LGPL" else "Текст лицензии GNU LGPL 3.0")
+                }
+                if (showLgpl) {
+                    val text = remember {
+                        try {
+                            resources.openRawResource(R.raw.lgpl_license).bufferedReader().use { it.readText() }
+                        } catch (_: Exception) {
+                            "GNU LGPL 3.0: https://www.gnu.org/licenses/lgpl-3.0.html"
                         }
                     }
                     Text(text, style = MaterialTheme.typography.bodySmall, color = TextDim)
@@ -944,6 +983,11 @@ class MainActivity : ComponentActivity() {
                 .clickable(onClick = onClick)
                 .padding(vertical = 6.dp)
         )
+    }
+
+    private fun openConverter() {
+        player?.pause()
+        startActivity(Intent(this, ConverterActivity::class.java))
     }
 
     private fun openLink(url: String) {

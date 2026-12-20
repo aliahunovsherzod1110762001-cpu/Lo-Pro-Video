@@ -18,9 +18,9 @@
 
 ## 2. Краткое описание (до 80 символов)
 
-**RU:** Видеоредактор: монтаж, музыка, фильтры и экспорт в MP4. Без рекламы.
+**RU:** Видеоредактор и конвертер: монтаж, музыка, MP4, MP3, GIF и др. Без рекламы.
 
-**EN:** Video editor: trim, split, music, filters and MP4 export. No ads.
+**EN:** Video editor & converter: edit, music, MP4, MP3, GIF and more. No ads.
 
 ## 3. Полное описание (до 4000 символов)
 
@@ -53,13 +53,25 @@ Lo Pro Video — простой и удобный видеоредактор д�
 • Сохранение в галерею
 • Поделиться готовым видео в один нажатие
 
+🔄 КОНВЕРТЕР ФОРМАТОВ
+• Видео → MP4 (H.264 / H.265), MKV, WEBM, AVI, MOV, WMV, FLV, MPG, 3GP, GIF
+• Аудио и звук из видео → MP3, M4A, WAV, FLAC, OGG, OPUS, WMA, AMR, AC3, AIFF
+• Фото, в том числе HEIC → JPG, PNG, WEBP, BMP, TIFF, ICO
+• Качество, размер кадра, битрейт, частота, каналы, громкость
+• Без потери качества за секунды, когда формат можно просто переупаковать
+• Обрезка, разрезание на части, склейка видео и аудио
+• Музыка в видео: заменить или смешать звук
+• Извлечь звук, убрать звук, сжать видео, повернуть, выровнять громкость
+• Информация о файле: кодеки, разрешение, битрейт
+• Очередь задач: много файлов сразу, работа в фоне
+
 💾 ПРОЕКТ СОХРАНЯЕТСЯ АВТОМАТИЧЕСКИ
 Закрыли приложение — при следующем запуске продолжите с того же места.
 
 🔒 КОНФИДЕНЦИАЛЬНОСТЬ
 Приложение не собирает никаких данных, не требует интернета и не просит доступ ко всем файлам: открываются только те видео и музыка, которые вы выбрали сами.
 
-Lo Pro Video — проект с открытым исходным кодом (лицензия Apache 2.0).
+Lo Pro Video — проект с открытым исходным кодом (лицензия Apache 2.0). Конвертер использует FFmpeg (LGPL 3.0).
 
 ### English
 
@@ -90,15 +102,27 @@ Lo Pro Video is a simple video editor for editing right on your phone. No ads, n
 • Saved to your gallery
 • Share the finished video in one tap
 
+🔄 FORMAT CONVERTER
+• Video → MP4 (H.264 / H.265), MKV, WEBM, AVI, MOV, WMV, FLV, MPG, 3GP, GIF
+• Audio and sound from video → MP3, M4A, WAV, FLAC, OGG, OPUS, WMA, AMR, AC3, AIFF
+• Photos, including HEIC → JPG, PNG, WEBP, BMP, TIFF, ICO
+• Quality, frame size, bitrate, sample rate, channels, volume
+• Lossless and instant when a file can simply be repackaged
+• Trim, split into parts, join videos and audio
+• Add music to a video: replace or mix the sound
+• Extract sound, remove sound, compress, rotate, normalize volume
+• File info: codecs, resolution, bitrate
+• Task queue: many files at once, works in the background
+
 💾 AUTOSAVE
 Close the app and continue right where you left off.
 
 🔒 PRIVACY
 The app collects no data, needs no internet and does not ask for access to all files: it only opens the videos and music you pick.
 
-Lo Pro Video is open source (Apache 2.0).
+Lo Pro Video is open source (Apache 2.0). The converter uses FFmpeg (LGPL 3.0).
 
-> Важно: не упоминайте в описании и названии другие приложения (CapCut, InShot и т. п.) — Google Play отклоняет такие описания, а владельцы товарных знаков могут пожаловаться.
+> Важно: не упоминайте в описании и названии другие приложения (CapCut, InShot, Format Factory и т. п.) — Google Play отклоняет такие описания, а владельцы товарных знаков могут пожаловаться.
 
 ## 4. Графика
 
@@ -135,6 +159,20 @@ Lo Pro Video is open source (Apache 2.0).
 * Реклама: **нет**.
 * Доступ к приложению: **все функции доступны без входа в аккаунт**.
 * Правительственное приложение / финансовые функции / здоровье / новости: **нет**.
+
+## 7а. Фоновая работа (Foreground service) — новое в 1.2
+
+Конвертер работает в фоне с уведомлением, поэтому Play Console попросит заполнить декларацию
+**«Сервисы переднего плана» (Foreground service permissions)** в разделе «Контент приложения»:
+
+| Тип | Где используется | Что написать |
+|---|---|---|
+| Media processing (Android 15+) | Конвертация видео, аудио и фото | «Пользователь сам запускает конвертацию файлов (видео/аудио/фото) в другой формат, обрезку, склейку или сжатие. Сервис показывает уведомление с прогрессом и завершается, когда очередь задач пуста.» |
+| Data sync (Android 10–14) | То же самое на старых версиях Android (тип «Media processing» там ещё нет) | Тот же текст |
+
+Ссылка на видео (если попросят): короткая запись экрана — выбрать файл → «Начать» → свернуть приложение → видно уведомление с процентами.
+
+Разрешение на уведомления (Android 13+) приложение спрашивает один раз, при первой задаче конвертера. Если отказать — конвертер всё равно работает.
 
 ## 8. Подписанный файл для загрузки (AAB)
 

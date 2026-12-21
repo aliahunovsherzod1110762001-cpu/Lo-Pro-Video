@@ -48,6 +48,9 @@
 - результаты — в папках «Фильмы», «Музыка» и «Картинки» → Lo Pro Video;
 - файлы можно отправить в конвертер прямо из галереи или файлового менеджера через «Поделиться».
 
+> Форматы через FFmpeg работают на 64-битных телефонах (почти все телефоны последних лет). На старых 32-битных
+> доступны MP4, сжатие, поворот, склейка видео, точная обрезка видео и фото в JPG/PNG/WEBP — приложение само об этом скажет.
+
 ## Требования
 
 Android 8.0 и новее, поддерживается Android 16.
@@ -64,7 +67,7 @@ gradlew assembleRelease
 
 - Kotlin и Jetpack Compose
 - AndroidX Media3: Transformer, CompositionPlayer, Effect (Apache 2.0)
-- FFmpeg через FFmpegKit (сборка [ffmpeg-kit-16KB](https://github.com/JamaisMagic/ffmpeg-kit-16KB), вариант «full», LGPL 3.0) — для форматов, которые Android не умеет сам. MP4 (H.264/H.265) кодирует аппаратный кодировщик телефона.
+- FFmpeg через FFmpegKit (поддерживаемая сборка [ffmpegkit-maintained](https://github.com/ffmpegkit-maintained/ffmpeg-kit), вариант «full», LGPL 3.0) — для форматов, которые Android не умеет сам. MP4 (H.264/H.265) кодирует аппаратный кодировщик телефона.
 
 ## Конфиденциальность
 

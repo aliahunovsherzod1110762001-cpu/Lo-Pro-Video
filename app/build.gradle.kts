@@ -17,9 +17,18 @@ android {
         targetSdk = 37
         versionCode = 3
         versionName = "1.2"
-        // phones (64- and 32-bit ARM) and the PC emulator; old 32-bit x86 is left out to keep the app smaller
+        // Phones: 64- and 32-bit ARM. The PC emulator (x86_64) is added only with loPro.emulator=true
+        // in gradle.properties, so the APK for people stays small.
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            if (providers.gradleProperty("loPro.emulator").orNull == "true") abiFilters += "x86_64"
+        }
+    }
+
+    // FFmpeg's libraries are big: keep them compressed inside the APK (about half the download size)
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
         }
     }
 

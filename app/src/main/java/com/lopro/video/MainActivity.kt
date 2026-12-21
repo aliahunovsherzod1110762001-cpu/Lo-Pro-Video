@@ -932,7 +932,7 @@ class MainActivity : ComponentActivity() {
                     "FFmpeg (через FFmpegKit) — конвертер форматов" to "FFmpeg и FFmpegKit · GNU LGPL 3.0"
                 ).forEach { (name, license) -> InfoRow(name, license) }
                 LinkRow("Исходный код FFmpeg") { openLink("https://ffmpeg.org/download.html") }
-                LinkRow("Исходный код FFmpegKit (сборка для Android)") { openLink("https://github.com/JamaisMagic/ffmpeg-kit-16KB") }
+                LinkRow("Исходный код FFmpegKit (сборка для Android)") { openLink("https://github.com/ffmpegkit-maintained/ffmpeg-kit") }
                 TextButton(onClick = { showLicense = !showLicense }) {
                     Text(if (showLicense) "Скрыть текст лицензии" else "Текст лицензии Apache 2.0")
                 }

@@ -1,4 +1,4 @@
-FFmpeg и FFmpegKit распространяются по лицензии GNU LGPL 3.0 (ниже). Исходный код: https://ffmpeg.org и https://github.com/JamaisMagic/ffmpeg-kit-16KB
+FFmpeg и FFmpegKit распространяются по лицензии GNU LGPL 3.0 (ниже). Исходный код: https://ffmpeg.org и https://github.com/ffmpegkit-maintained/ffmpeg-kit
 
                    GNU LESSER GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007

@@ -129,7 +129,7 @@ fun inspect(context: Context, uri: Uri): MediaFacts {
     val p = probe(context, uri)
     val name = p?.name ?: displayName(context, uri)
     val size = fileSize(context, uri)
-    val info = try {
+    val info = if (!Converter.ffmpegAvailable) null else try {
         FFprobeKit.getMediaInformation(FFmpegKitConfig.getSafParameterForRead(context, uri)).mediaInformation
     } catch (_: Throwable) {
         null
@@ -289,6 +289,24 @@ object MediaSaver {
 object Converter {
     val jobs = mutableStateListOf<ConvertJob>()
 
+    /**
+     * FFmpeg's native libraries load on this phone. The FFmpeg build is made for 64-bit processors;
+     * on old 32-bit phones only the phone's own encoder works (MP4, compress, rotate, join video, JPG/PNG/WEBP).
+     * Touches FFmpeg the first time: call off the main thread.
+     */
+    val ffmpegAvailable: Boolean by lazy {
+        try {
+            FFmpegKitConfig.getFFmpegVersion()
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    const val NO_FFMPEG = "Этот формат или инструмент недоступен на вашем телефоне: у него 32-битный процессор, " +
+        "а конвертер FFmpeg работает только на 64-битных. Доступно: MP4, сжатие, поворот, склейка видео, " +
+        "точная обрезка видео и фото в JPG, PNG, WEBP."
+
     /** True while the converter screen is shown; otherwise a "done" notification is posted. */
     @Volatile
     var appVisible = false
@@ -411,7 +429,8 @@ object Converter {
                 job.detail = "Отменено"
             } else {
                 job.state = JobState.FAILED
-                job.detail = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+                job.detail = if (e is LinkageError || e is ExceptionInInitializerError) Converter.NO_FFMPEG
+                else e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
             }
         } finally {
             dir.deleteRecursively()
@@ -482,7 +501,10 @@ private class Engine(val app: Context, val job: ConvertJob, val dir: File) {
     }
 
     /** FFmpeg's name for a picked file (opens it; use once per command). */
-    private fun saf(uri: Uri): String = FFmpegKitConfig.getSafParameterForRead(app, uri)
+    private fun saf(uri: Uri): String {
+        if (!Converter.ffmpegAvailable) throw ConvertException(Converter.NO_FFMPEG)
+        return FFmpegKitConfig.getSafParameterForRead(app, uri)
+    }
     private fun input(i: Int = 0) = saf(job.inputs[i])
     private fun out(name: String) = File(dir, name)
 
@@ -533,6 +555,7 @@ private class Engine(val app: Context, val job: ConvertJob, val dir: File) {
     /** Runs one FFmpeg command; progress from [from] to [to] using the output time. */
     private suspend fun ffmpeg(args: List<String>, durationMs: Long, from: Float = 0f, to: Float = 1f) {
         if (job.cancelled) throw CancelledByUser()
+        if (!Converter.ffmpegAvailable) throw ConvertException(Converter.NO_FFMPEG)
         val tail = ArrayDeque<String>()
         suspendCancellableCoroutine<Unit> { cont ->
             val session = FFmpegKit.executeWithArgumentsAsync(
@@ -658,6 +681,7 @@ private class Engine(val app: Context, val job: ConvertJob, val dir: File) {
         } catch (e: ConvertException) {
             e
         }
+        if (!Converter.ffmpegAvailable) throw first
         var last = first
         for (codec in listOf(
             listOf("-c:v", "h264_mediacodec", "-b:v", "$bitrate"),

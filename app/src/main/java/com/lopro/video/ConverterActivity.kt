@@ -441,6 +441,29 @@ class ConverterActivity : ComponentActivity() {
 
     // ------------------------------------------------------------------ formats
 
+    /** False on 32-bit phones, where FFmpeg can't run (checked once, in the background). */
+    @Composable
+    private fun rememberFfmpegAvailable(): Boolean {
+        val state = produceState(true) { value = withContext(Dispatchers.Default) { Converter.ffmpegAvailable } }
+        return state.value
+    }
+
+    @Composable
+    private fun LimitedNote() {
+        if (rememberFfmpegAvailable()) return
+        Text(
+            "На этом телефоне 32-битный процессор: работают MP4, сжатие, поворот, склейка видео, точная обрезка видео и фото в JPG, PNG, WEBP. Остальные форматы требуют 64-битный телефон.",
+            color = Color.White,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0xFF3A2A12))
+                .padding(12.dp)
+        )
+    }
+
     @Composable
     private fun FormatsTab() {
         Column(
@@ -449,6 +472,7 @@ class ConverterActivity : ComponentActivity() {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
+            LimitedNote()
             SharedBanner()
             Section("Видео", "Любое видео → в выбранный формат", R.drawable.ic_movie)
             FormatGrid(Target.entries.filter { it.kind == MediaKind.VIDEO })
@@ -520,6 +544,7 @@ class ConverterActivity : ComponentActivity() {
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            LimitedNote()
             SharedBanner()
             ConvTool.entries.forEach { t ->
                 Row(
